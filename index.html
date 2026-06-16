@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0"/>
+  <title>Computo Metrico Istantaneo — Gallo &amp; Co.</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Inter',system-ui,sans-serif;background:#0a0f1e;color:white;-webkit-font-smoothing:antialiased}
+    input,button{font-family:inherit}
+    ::-webkit-scrollbar{width:4px;height:4px}
+    ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:4px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+    /* Drag & drop */
+    .drop-zone{transition:all 0.18s ease}
+    .drop-zone.dragging{
+      background:linear-gradient(135deg,#1e4ed8,#0284c7)!important;
+      transform:scale(1.03)!important;
+      box-shadow:0 0 0 4px #38bdf8,0 20px 60px rgba(14,165,233,0.55)!important;
+    }
+    .page-drag-overlay{
+      position:fixed;inset:0;background:rgba(14,165,233,0.12);
+      border:3px dashed #38bdf8;pointer-events:none;z-index:999;
+      display:flex;align-items:center;justify-content:center;
+      font-size:20px;font-weight:800;color:#38bdf8;letter-spacing:-0.5px;
+    }
+
+    /* Mobile responsive */
+    @media(max-width:640px){
+      .hdr{padding:10px 14px!important;gap:8px!important}
+      .hdr-logo{font-size:14px!important}
+      .hdr-sub{display:none}
+      .hero-badge{font-size:9px!important;letter-spacing:2px!important}
+      .hero-h1{font-size:26px!important;letter-spacing:-1px!important}
+      .hero-sub{font-size:13px!important;margin-bottom:24px!important}
+      .cta-box{padding:24px 16px!important;border-radius:14px!important}
+      .cta-icon{font-size:36px!important}
+      .cta-title{font-size:18px!important}
+      .cta-sub{font-size:11px!important}
+      .hero-steps{grid-template-columns:1fr!important;gap:8px!important;margin-top:28px!important}
+      .step-card{padding:12px!important}
+      .src-panel{width:100%!important}
+      .login-box{width:calc(100vw - 32px)!important;max-width:none!important}
+      .result-bar{padding:8px 10px!important;gap:6px!important}
+      .result-bar-right{gap:4px!important}
+      .result-bar-right .lbl{display:none}
+      .tbl-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+      .tbl-inner{min-width:560px}
+      .result-footer{flex-direction:column!important;gap:10px!important}
+      .footer-ctas{flex-direction:column!important}
+      .footer-ctas a,.footer-ctas button{width:100%!important;justify-content:center!important}
+      .total-block{text-align:center!important}
+      .proc-inner{padding:20px!important}
+    }
+  </style>
+</head>
+<body><div id="root"></div>
+<script type="text/babel">
+
+/* ╔══════════════════════════════════════════════════════════╗
+   ║  MODIFICA SOLO QUESTI 4 VALORI, POI SALVA IL FILE       ║
+   ╠══════════════════════════════════════════════════════════╣ */
+const CFG = {
+  apiKey:   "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",
+  adminPwd: "Carletta92@",
+  email:    "agarch@protonmail.com",
+  whatsapp: "https://wa.me/393296962018",
+/* ╚══════════════════════════════════════════════════════════╝ */
+  nome: "Edilin Pro",
+  sub:  "Computo Metrico Estimativo · AGArch Studio",
+};
+
+const DB=[
+  {id:1,cat:"Allestimento Cantiere",desc:"Quadro cantiere, illuminazioni, cartellonistica, guardaroba",unit:"corpo",price:600},
+  {id:2,cat:"Allestimento Cantiere",desc:"Bagno chimico 1° mese",unit:"cad",price:250},
+  {id:3,cat:"Allestimento Cantiere",desc:"Bagno chimico mesi successivi",unit:"mese",price:120},
+  {id:4,cat:"Allestimento Cantiere",desc:"Box deposito attrezzi",unit:"mq",price:90},
+  {id:5,cat:"Allestimento Cantiere",desc:"Recinzione prefabbricata Orsogrill",unit:"ml",price:7},
+  {id:6,cat:"Allestimento Cantiere",desc:"Rete plastica per recinzioni",unit:"mq",price:2},
+  {id:7,cat:"Allestimento Cantiere",desc:"Argano elevatore",unit:"gg",price:65},
+  {id:8,cat:"Allestimento Cantiere",desc:"Illuminazione area cantiere",unit:"cad",price:150},
+  {id:9,cat:"Allestimento Cantiere",desc:"Illuminazione intero ponteggio",unit:"corpo",price:1000},
+  {id:10,cat:"Allestimento Cantiere",desc:"Trabattello",unit:"cad",price:200},
+  {id:11,cat:"Allestimento Cantiere",desc:"Impianto d'allarme",unit:"punto",price:30},
+  {id:12,cat:"Allestimento Cantiere",desc:"Linee vita",unit:"ml",price:15},
+  {id:13,cat:"Piattaforme Elevatrici",desc:"Autocarrata trasporto montaggio smontaggio",unit:"corpo",price:500},
+  {id:14,cat:"Piattaforme Elevatrici",desc:"Autocarrata fino 28m a caldo",unit:"giorno",price:800},
+  {id:15,cat:"Piattaforme Elevatrici",desc:"Autocarrata fino 34m a caldo",unit:"giorno",price:640},
+  {id:16,cat:"Piattaforme Elevatrici",desc:"Autocarrata fino 34m a freddo",unit:"giorno",price:440},
+  {id:17,cat:"Piattaforme Elevatrici",desc:"Autocarrata fino 47m a caldo",unit:"giorno",price:1000},
+  {id:18,cat:"Piattaforme Elevatrici",desc:"Ragno trasporto montaggio smontaggio",unit:"corpo",price:500},
+  {id:19,cat:"Piattaforme Elevatrici",desc:"Ragno fino 28m a caldo",unit:"giorno",price:480},
+  {id:20,cat:"Piattaforme Elevatrici",desc:"Ragno fino 28m a freddo",unit:"giorno",price:304},
+  {id:21,cat:"Piattaforme Elevatrici",desc:"Ragno fino 34m a caldo",unit:"giorno",price:640},
+  {id:22,cat:"Piattaforme Elevatrici",desc:"Ragno fino 34m a freddo",unit:"giorno",price:440},
+  {id:23,cat:"Piattaforme Elevatrici",desc:"Ragno fino 47m a caldo",unit:"giorno",price:1000},
+  {id:24,cat:"Ponteggi",desc:"Ponteggio fino 20m h. — 1° mese completo",unit:"mq",price:28.50},
+  {id:25,cat:"Ponteggi",desc:"Ponteggio oltre 20m h. — 1° mese completo",unit:"mq",price:30.50},
+  {id:26,cat:"Ponteggi",desc:"Ponteggio mesi successivi al primo",unit:"mq/mese",price:2},
+  {id:27,cat:"Ponteggi",desc:"Tunnel pedonale",unit:"ml/mese",price:100},
+  {id:28,cat:"Ponteggi",desc:"Castello di tiro fino 20m 1° mese",unit:"mq",price:110},
+  {id:29,cat:"Ponteggi",desc:"Castello di tiro mesi successivi",unit:"mq/mese",price:3},
+  {id:30,cat:"Ponteggi",desc:"Opere provvisionali chiostrine tubo-giunto h.20m",unit:"cad",price:4000},
+  {id:31,cat:"Ponteggi",desc:"Progetto ponteggio",unit:"mq",price:0.70},
+  {id:32,cat:"Ponteggi",desc:"Operatori su fune n.2 compresi materiali",unit:"gg",price:1300},
+  {id:33,cat:"Pareti e Facciate",desc:"Rimozione rivestimento",unit:"mq",price:12},
+  {id:34,cat:"Pareti e Facciate",desc:"Battitura intonaci individuazione zone da rimuovere",unit:"mq",price:6},
+  {id:35,cat:"Pareti e Facciate",desc:"Raschiatura intonaci e quarzo",unit:"mq",price:12},
+  {id:36,cat:"Pareti e Facciate",desc:"Spicconatura",unit:"mq",price:12},
+  {id:37,cat:"Pareti e Facciate",desc:"Idrolavaggio",unit:"mq",price:12},
+  {id:38,cat:"Pareti e Facciate",desc:"Rimozione quarzo plastico",unit:"mq",price:14},
+  {id:39,cat:"Pareti e Facciate",desc:"Trattamento ferri d'armatura",unit:"ml",price:18},
+  {id:40,cat:"Pareti e Facciate",desc:"Trattamento ferri d'armatura",unit:"mq",price:54},
+  {id:41,cat:"Pareti e Facciate",desc:"Ripristino gocciolatoi in calcestruzzo",unit:"ml",price:16},
+  {id:42,cat:"Pareti e Facciate",desc:"Fornitura e posa gocciolatoio in PVC",unit:"ml",price:22},
+  {id:43,cat:"Pareti e Facciate",desc:"Riparazione superficiale strutture cls armato — tixotropica",unit:"mq",price:48},
+  {id:44,cat:"Pareti e Facciate",desc:"Armatura di intonaci con rete",unit:"mq",price:6},
+  {id:45,cat:"Pareti e Facciate",desc:"Intonaco",unit:"mq",price:38},
+  {id:46,cat:"Pareti e Facciate",desc:"Stuccatura",unit:"mq",price:15},
+  {id:47,cat:"Pareti e Facciate",desc:"Rasatura pronta per pitturazione",unit:"mq",price:18},
+  {id:48,cat:"Pareti e Facciate",desc:"Fondo isolante acrilico",unit:"mq",price:4},
+  {id:49,cat:"Pareti e Facciate",desc:"Tinteggiatura con lavabile",unit:"mq",price:17},
+  {id:50,cat:"Pareti e Facciate",desc:"Tinteggiatura a smalto",unit:"mq",price:28},
+  {id:51,cat:"Pareti e Facciate",desc:"Frontalini e cornici — completo (demolizione + trattamento + ricostruzione + tinteggiatura)",unit:"ml",price:78},
+  {id:52,cat:"Pareti e Facciate",desc:"Sopra-cornicioni e solai — impermeabilizzazione Mapelastic con rete",unit:"mq",price:58},
+  {id:53,cat:"Pavimenti",desc:"Demolizione pavimento compreso sottofondo fino a 5cm",unit:"mq",price:16},
+  {id:54,cat:"Pavimenti",desc:"Demolizione sottofondi gretoni fino a 5cm",unit:"mc",price:110},
+  {id:55,cat:"Pavimenti",desc:"Rimozione strato impermeabilizzante",unit:"mq",price:10},
+  {id:56,cat:"Pavimenti",desc:"Pulizia radici e microrganismi con biocidi",unit:"mq",price:4},
+  {id:57,cat:"Pavimenti",desc:"Fornitura e posa tessuto non tessuto",unit:"mq",price:4},
+  {id:58,cat:"Pavimenti",desc:"Barriera vapore",unit:"mq",price:10},
+  {id:59,cat:"Pavimenti",desc:"Isolamento termico polistirene λ≤0,035 sp.3cm",unit:"mq",price:30},
+  {id:60,cat:"Pavimenti",desc:"Spianata di malta preparazione piano di posa",unit:"mq",price:10},
+  {id:61,cat:"Pavimenti",desc:"Posa resina impermeabilizzante bitume polimero armata",unit:"mq",price:35},
+  {id:62,cat:"Pavimenti",desc:"Guaina bituminosa",unit:"mq",price:38},
+  {id:63,cat:"Pavimenti",desc:"Analisi chimica materiale bituminoso",unit:"cad",price:450},
+  {id:64,cat:"Pavimenti",desc:"Vernici a protezione guaina",unit:"mq",price:20},
+  {id:65,cat:"Pavimenti",desc:"Impermeabilizzazione guaina liquida o resina con stuccatura giunti",unit:"mq",price:54},
+  {id:66,cat:"Pavimenti",desc:"Lisciatura piano",unit:"mq",price:15},
+  {id:67,cat:"Pavimenti",desc:"Massetto almeno 2cm",unit:"mq",price:35},
+  {id:68,cat:"Pavimenti",desc:"Massetto premiscelato fino a 2cm",unit:"mq",price:35},
+  {id:69,cat:"Pavimenti",desc:"Massetto pendenze o autolivellante",unit:"mq",price:32},
+  {id:70,cat:"Pavimenti",desc:"Massetto di gretoni con pendenza",unit:"mc",price:380},
+  {id:71,cat:"Pavimenti",desc:"Primer",unit:"mq",price:5},
+  {id:72,cat:"Pavimenti",desc:"Fornitura e posa pavimento",unit:"mq",price:65},
+  {id:73,cat:"Pavimenti",desc:"Lucidatura pavimenti",unit:"mq",price:30},
+  {id:74,cat:"Pavimenti",desc:"Zoccolino",unit:"ml",price:12},
+  {id:75,cat:"Pavimenti",desc:"Rifacimento totale pavimentazione balconi — guaina + massetto + gres 25x25",unit:"mq",price:220},
+  {id:76,cat:"Pavimenti",desc:"Fornitura e posa tegole romane",unit:"ml",price:25},
+  {id:77,cat:"Pavimenti",desc:"Pittura termoriflettente antisolare SRI>100 — 2 mani",unit:"mq",price:24},
+  {id:78,cat:"Pavimenti",desc:"Bocchettone in gomma",unit:"cad",price:150},
+  {id:79,cat:"Pavimenti",desc:"Bocchettone in piombo",unit:"cad",price:200},
+  {id:80,cat:"Pavimenti",desc:"Rimozione discendenti",unit:"ml",price:7},
+  {id:81,cat:"Marmo e Pietra",desc:"Revisione e sigillatura copertine in travertino",unit:"ml",price:13},
+  {id:82,cat:"Marmo e Pietra",desc:"Fornitura e posa copertine in travertino sp.3cm largh.25cm",unit:"ml",price:30},
+  {id:83,cat:"Marmo e Pietra",desc:"Fornitura e posa copertine in travertino sp.1cm largh.25cm",unit:"ml",price:33},
+  {id:84,cat:"Marmo e Pietra",desc:"Rimozione copertine in travertino",unit:"ml",price:12},
+  {id:85,cat:"Marmo e Pietra",desc:"Sostituzione copertine in travertino largh.25/30cm sp.3cm",unit:"ml",price:80},
+  {id:86,cat:"Marmo e Pietra",desc:"Pulizia gocciolatoi",unit:"ml",price:6},
+  {id:87,cat:"Marmo e Pietra",desc:"Revisione pulizia e posa abachino in ardesia sp.5mm",unit:"mq",price:35},
+  {id:88,cat:"Marmo e Pietra",desc:"Fornitura e posa abachino in ardesia sp.5mm",unit:"mq",price:120},
+  {id:89,cat:"Marmo e Pietra",desc:"Rimozione lastre in ardesia",unit:"mq",price:20},
+  {id:90,cat:"Marmo e Pietra",desc:"Rimozione gradini e soglie",unit:"ml",price:7},
+  {id:91,cat:"Trasporti e Smaltimento",desc:"Insacchettatura e trasporto a spalla d'uomo",unit:"mc",price:80},
+  {id:92,cat:"Trasporti e Smaltimento",desc:"Scariolatura",unit:"mc",price:30},
+  {id:93,cat:"Trasporti e Smaltimento",desc:"Tiro in alto e calo in basso materiali",unit:"mc",price:15},
+  {id:94,cat:"Trasporti e Smaltimento",desc:"Trasporto a discarica entro 10km",unit:"mc",price:120},
+  {id:95,cat:"Trasporti e Smaltimento",desc:"Trasporto a discarica per km successivi ai 10",unit:"mc/km",price:5},
+  {id:96,cat:"Trasporti e Smaltimento",desc:"Conferimento a discarica",unit:"t",price:20},
+  {id:97,cat:"Trasporti e Smaltimento",desc:"Sverniciatura opere in metallo",unit:"mq",price:15},
+  {id:98,cat:"Opere in Metallo",desc:"Fornitura e posa antiruggine",unit:"ml",price:16},
+  {id:99,cat:"Opere in Metallo",desc:"Trattamento ferro — sverniciatura, carteggiatura e smalto",unit:"ml",price:28},
+  {id:100,cat:"Opere in Metallo",desc:"Trattamento ferro — sverniciatura, carteggiatura e smalto",unit:"mq",price:45},
+  {id:101,cat:"Opere in Metallo",desc:"Scossalina in rame o lamiera di ferro zincato",unit:"ml",price:80},
+  {id:102,cat:"Opere in Metallo",desc:"Fornitura e posa antenna VHF-UHF",unit:"app",price:80},
+  {id:103,cat:"Opere in Metallo",desc:"Revisione ringhiere in metallo — smontaggio e ripristino",unit:"ml",price:40},
+  {id:104,cat:"Opere in Metallo",desc:"Palo telescopico in acciaio zincato h.5m Ø25-35mm",unit:"cad",price:200},
+  {id:105,cat:"Opere in Metallo",desc:"Coperture chiostrine — rimozione vetri, trattamento, policarbonato alv. sp.10mm",unit:"mq",price:95},
+  {id:106,cat:"Opere in Metallo",desc:"Realizzazione canna fumaria",unit:"app",price:620},
+];
+
+const {useState,useRef,useEffect,useMemo}=React;
+const fmt=n=>isNaN(n)||n===null?"—":n.toLocaleString("it-IT",{style:"currency",currency:"EUR",minimumFractionDigits:2});
+const fmtN=s=>parseFloat(String(s||0).replace(/[^\d,.-]/g,"").replace(",","."))||0;
+const getFClr=f=>f?.includes("Edilin")?"#10b981":f?.includes("Stima")?"#f59e0b":"#3b82f6";
+const loadLS=k=>{try{return JSON.parse(localStorage.getItem(k)||"[]");}catch{return[];}};
+
+function App(){
+  const [screen,   setScreen]   = useState("landing");
+  const [result,   setResult]   = useState([]);
+  const [steps,    setSteps]    = useState([]);
+  const [stepErr,  setStepErr]  = useState("");
+  const [projName, setProjName] = useState("");
+  const [markup,   setMarkup]   = useState(0);
+  const [editCell, setEditCell] = useState(null);
+  const [isAdmin,  setIsAdmin]  = useState(()=>sessionStorage.getItem("ed_admin")==="1");
+  const [showLogin,setShowLogin]= useState(false);
+  const [loginPwd, setLoginPwd] = useState("");
+  const [loginErr, setLoginErr] = useState("");
+  const [extraSrcs,setExtraSrcs]= useState(()=>loadLS("ed:sources"));
+  const [refs,     setRefs]     = useState(()=>loadLS("ed:refs"));
+  const [showSrcs, setShowSrcs] = useState(false);
+  const [srcBusy,  setSrcBusy]  = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+
+  useEffect(()=>{localStorage.setItem("ed:sources",JSON.stringify(extraSrcs));},[extraSrcs]);
+  useEffect(()=>{localStorage.setItem("ed:refs",JSON.stringify(refs));},[refs]);
+
+  const fileRef=useRef();const prezRef=useRef();const refFileRef=useRef();
+  const addStep=s=>setSteps(p=>[...p,s]);
+
+  const toB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(f);});
+  const toArrBuf=f=>new Promise(res=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.readAsArrayBuffer(f);});
+
+  const callAI=async msgs=>{
+    if(!CFG.apiKey||CFG.apiKey.includes("INCOLLA-QUI")||CFG.apiKey.length<20)
+      throw new Error("API key non configurata: apri index.html, trova INCOLLA-QUI-LA-TUA-API-KEY-ANTHROPIC e sostituiscila con la tua chiave da platform.anthropic.com → API Keys.");
+    const r=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-api-key":CFG.apiKey,
+        "anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:4000,messages:msgs})
+    });
+    const d=await r.json();
+    if(d.error)throw new Error("Errore Anthropic: "+d.error.message);
+    return d.content.filter(b=>b.type==="text").map(b=>b.text).join("");
+  };
+
+  const parseJSON=txt=>{
+    if(!txt)return null;
+    const c=txt.replace(/```json\s*/gi,"").replace(/```\s*/g,"").trim();
+    try{return JSON.parse(c);}catch{}
+    try{const m=c.match(/\[\s*\{[\s\S]*\}\s*\]/);if(m)return JSON.parse(m[0]);}catch{}
+    try{const m=c.match(/\[[\s\S]*\]/);if(m)return JSON.parse(m[0]);}catch{}
+    return null;
+  };
+
+  const extractFromPDF=async(b64,type)=>{
+    const p1=type==="ref"
+      ? `Sei un tecnico edilizio. Estrai TUTTE le voci di lavorazione da questo computo metrico.\nRispondi ESCLUSIVAMENTE con JSON array (nessun testo prima o dopo):\n[{"desc":"descrizione voce di lavorazione","unit":"um","qty":numero,"price":numero,"cat":"categoria edile"}]`
+      : `Sei un tecnico edilizio. Estrai TUTTE le voci di prezzario da questo documento.\nRispondi ESCLUSIVAMENTE con JSON array (nessun testo prima o dopo):\n[{"cat":"categoria","desc":"descrizione lavorazione","unit":"um","price":numero}]`;
+    const r1=await callAI([{role:"user",content:[
+      {type:"document",source:{type:"base64",media_type:"application/pdf",data:b64}},
+      {type:"text",text:p1}
+    ]}]);
+    const j1=parseJSON(r1);
+    if(j1?.length)return j1;
+    // Tentativo 2: lettura visiva per documenti scansionati
+    const p2=type==="ref"
+      ? `Questo documento è probabilmente una scansione. Usa la visione per leggere il testo visibile.\nIdentifica ogni voce di lavoro edile con la sua descrizione, unità di misura, quantità e prezzo.\nRispondi ESCLUSIVAMENTE con JSON array:\n[{"desc":"...","unit":"...","qty":1,"price":0,"cat":"..."}]`
+      : `Questo documento è probabilmente una scansione. Usa la visione per leggere il testo visibile.\nIdentifica ogni voce di prezzario edile con categoria, descrizione, unità di misura e prezzo.\nRispondi ESCLUSIVAMENTE con JSON array:\n[{"cat":"...","desc":"...","unit":"...","price":0}]`;
+    const r2=await callAI([{role:"user",content:[
+      {type:"document",source:{type:"base64",media_type:"application/pdf",data:b64}},
+      {type:"text",text:p2}
+    ]}]);
+    return parseJSON(r2);
+  };
+
+  const doLogin=()=>{
+    if(loginPwd===CFG.adminPwd){setIsAdmin(true);sessionStorage.setItem("ed_admin","1");setShowLogin(false);setLoginPwd("");}
+    else setLoginErr("Password non corretta.");
+  };
+  const doLogout=()=>{setIsAdmin(false);sessionStorage.removeItem("ed_admin");setShowSrcs(false);};
+
+  const handlePrez=async e=>{
+    const f=e.target.files[0];if(!f)return;setSrcBusy(true);
+    const name=f.name.replace(/\.[^.]+$/,"");
+    try{
+      let items=[];
+      if(f.name.match(/\.(xlsx|xls|csv)$/i)){
+        const buf=await toArrBuf(f);const wb=XLSX.read(buf,{type:"array"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
+        const txt=raw.map(r=>r.join(" | ")).join("\n");
+        const p=parseJSON(await callAI([{role:"user",content:`Estrai voci prezzario edile da questi dati. Rispondi SOLO con JSON:\n[{"cat":"cat","desc":"desc","unit":"um","price":numero}]\n\nDati:\n${txt.slice(0,4000)}`}]));
+        if(p?.length)items=p.map((x,i)=>({id:9000+i,...x,_src:name}));
+      }else if(f.name.match(/\.pdf$/i)){
+        const b64=await toB64(f);
+        const p=await extractFromPDF(b64,"prez");
+        if(p?.length)items=p.map((x,i)=>({id:9000+i,...x,_src:name}));
+      }
+      if(items.length)setExtraSrcs(prev=>[...prev.filter(s=>s.name!==name),{name,items}]);
+      else alert(`Nessuna voce rilevata in "${name}".\nProva con un file Excel o un PDF con testo selezionabile.`);
+    }catch(ex){alert("Errore:\n"+ex.message);}
+    setSrcBusy(false);e.target.value="";
+  };
+
+  const handleRef=async e=>{
+    const f=e.target.files[0];if(!f)return;setSrcBusy(true);
+    const name=f.name.replace(/\.[^.]+$/,"");
+    try{
+      let rows=[];
+      if(f.name.match(/\.(xlsx|xls)$/i)){
+        const buf=await toArrBuf(f);const wb=XLSX.read(buf,{type:"array"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
+        const txt=raw.map(r=>r.join("|")).join("\n");
+        const p=parseJSON(await callAI([{role:"user",content:`Estrai voci di computo metrico con prezzi reali da questi dati.\nDati:\n${txt.slice(0,4000)}\nRispondi SOLO con JSON:\n[{"desc":"desc","unit":"um","qty":n,"price":n,"cat":"cat"}]`}]));
+        if(p?.length)rows=p;
+      }else if(f.name.match(/\.pdf$/i)){
+        const b64=await toB64(f);
+        const p=await extractFromPDF(b64,"ref");
+        if(p?.length)rows=p;
+      }
+      if(rows.length)setRefs(prev=>[...prev.filter(r=>r.name!==name),{name,rows}]);
+      else alert(`Nessuna voce rilevata in "${name}".\nProva con un altro file.`);
+    }catch(ex){alert("Errore:\n"+ex.message);}
+    setSrcBusy(false);e.target.value="";
+  };
+
+  const prezzaFile=async file=>{
+    if(!file.name.match(/\.(pdf|xlsx|xls)$/i)){alert("Formato non supportato. Usa PDF o Excel.");return;}
+    setScreen("processing");setSteps([]);setStepErr("");setResult([]);
+    setProjName(file.name.replace(/\.[^.]+$/,""));
+    try{
+      addStep("📄 Estrazione voci dal computo...");
+      let voci=[];
+      if(file.name.match(/\.(xlsx|xls)$/i)){
+        const buf=await toArrBuf(file);const wb=XLSX.read(buf,{type:"array"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
+        const txt=raw.map(r=>r.map(c=>String(c).trim()).filter(Boolean).join(" | ")).filter(r=>r.length>3).join("\n");
+        const p=parseJSON(await callAI([{role:"user",content:
+          `Sei un tecnico edilizio. Questo è un computo metrico in formato Excel.\nEstrai TUTTE le voci di lavorazione (non i totali, non le intestazioni).\nDati:\n${txt.slice(0,4000)}\n\nRispondi ESCLUSIVAMENTE con JSON array:\n[{"desc":"descrizione completa della voce","unit":"um","qty":numero_o_1,"cat":"categoria edile"}]`}]));
+        if(p?.length)voci=p;
+      }else if(file.name.match(/\.pdf$/i)){
+        addStep("🔍 Lettura AI del documento...");
+        const b64=await toB64(file);
+        const p=await extractFromPDF(b64,"ref");
+        if(p?.length)voci=p.map(x=>({desc:x.desc,unit:x.unit,qty:x.qty||1,cat:x.cat}));
+      }
+      if(!voci.length)throw new Error("Nessuna voce estratta. Verifica che il file contenga un computo metrico leggibile.");
+      addStep(`✅ Estratte ${voci.length} voci`);
+      addStep("💡 Ricerca prezzi nel prezzario Edilin...");
+
+      const allPrices=[...DB,...extraSrcs.flatMap(s=>s.items)];
+      const allRefRows=refs.flatMap(r=>r.rows);
+      const priceCtx=allPrices.map(p=>`${p.id}|${p.cat}|${p.desc}|${p.unit}|€${p.price}|${p._src||"Edilin"}`).join("\n");
+      const refCtx=allRefRows.length>0?"\n\nCOMPUTI REALI PREZZATI IN PRECEDENZA (prezzi di riferimento reali):\n"+
+        allRefRows.slice(0,60).map(r=>`${r.desc} | ${r.unit} | €${r.price||"?"}`).join("\n"):"";
+
+      addStep("🤖 Abbinamento AI voce per voce...");
+
+      const prompt=`Sei un computo metrista e prezzatore edile professionista con esperienza su Roma e Lazio.
+Il tuo compito è abbinare ogni voce di questo computo metrico al prezzo unitario più corretto e realistico.
+
+COMPUTO DA PREZZARE — ${voci.length} voci:
+${JSON.stringify(voci.map((v,i)=>({i,desc:v.desc,unit:v.unit||"corpo",qty:v.qty||1,cat:v.cat})))}
+
+PREZZARIO EDILIN + FONTI AGGIUNTIVE (id|categoria|descrizione|um|prezzo|fonte):
+${priceCtx.slice(0,5000)}${refCtx}
+
+REGOLE DI ABBINAMENTO:
+1. Match esatto o semanticamente equivalente → prezzo identico, fonte = "Edilin" o nome fonte
+2. Match parziale (stessa categoria, lavorazione analoga) → adatta il prezzo proporzionalmente, fonte = "Match parziale"
+3. Nessuna corrispondenza → stima prezzo di mercato edile Roma/Lazio aggiornato, fonte = "Stima AI"
+4. Mantieni le quantità originali del computo
+5. Unità di misura: mq per superfici, ml per lineari, mc per volumi, cad per elementi, corpo per forfait
+6. La "ref" deve indicare la voce del prezzario usata come riferimento (anche parziale)
+
+IMPORTANTE — rispondi ESCLUSIVAMENTE con il JSON array (zero testo prima o dopo, zero markdown):
+[{"i":0,"desc":"descrizione originale","unit":"um","qty":quantita,"price":prezzo_numerico,"fonte":"Edilin|Match parziale|Stima AI","ref":"voce prezzario di riferimento","cat":"categoria"}]`;
+
+      const priced=parseJSON(await callAI([{role:"user",content:prompt}]));
+      if(!priced?.length)throw new Error("Prezzatura fallita. Riprova o verifica la API key.");
+      addStep(`💶 Prezzate ${priced.length} voci`);
+
+      const final=voci.map((v,i)=>{
+        const p=priced.find(x=>x.i===i)||priced[i]||{};
+        return{desc:v.desc||p.desc,unit:v.unit||p.unit||"corpo",qty:v.qty||p.qty||1,
+          price:p.price||0,fonte:p.fonte||"Stima AI",ref:p.ref||"",cat:p.cat||v.cat||"Lavorazioni"};
+      });
+      setResult(final);
+      addStep("✅ Computo prezzato con successo!");
+      setTimeout(()=>setScreen("result"),600);
+    }catch(e){setStepErr(e.message);addStep("❌ "+e.message);}
+  };
+
+  const handleFile=e=>{const f=e.target.files[0];if(f)prezzaFile(f);e.target.value="";};
+  const updR=(i,f,v)=>setResult(p=>p.map((r,idx)=>idx===i?{...r,[f]:f==="qty"||f==="price"?parseFloat(v)||0:v}:r));
+  const delR=i=>setResult(p=>p.filter((_,idx)=>idx!==i));
+
+  const grouped=useMemo(()=>result.reduce((a,r,i)=>{const k=r.cat||"Lavorazioni";(a[k]=a[k]||[]).push({...r,_i:i});return a;},{}),[result]);
+  const subtotal=result.reduce((s,r)=>s+r.price*r.qty,0);
+  const mkAmt=subtotal*markup/100;
+  const total=subtotal+mkAmt;
+
+  const exportXLSX=()=>{
+    const wb=XLSX.utils.book_new();
+    rows.push([`COMPUTO METRICO ESTIMATIVO — ${projName}`],
+      [`Data: ${new Date().toLocaleDateString("it-IT")} | Gallo & Co. SRL — Computo Metrico Istantaneo`],
+      [`Elaborato con prezzario Edilin aggiornato`],[]);
+    rows.push(["N°","CATEGORIA","DESCRIZIONE LAVORAZIONE","U.M.","PREZZO UNIT. €","QUANTITÀ","TOTALE €","FONTE PREZZO"]);
+    let n=1;
+    Object.entries(grouped).forEach(([cat,cr])=>{
+      cr.forEach(r=>rows.push([n++,cat,r.desc,r.unit,r.price,r.qty,+(r.price*r.qty).toFixed(2),r.fonte]));
+      rows.push(["",`— Subtotale ${cat}`,"","","","",+(cr.reduce((s,r)=>s+r.price*r.qty,0)).toFixed(2),""]);
+      rows.push([]);
+    });
+    rows.push([],["","","IMPONIBILE","","","",+subtotal.toFixed(2),""],
+      markup>0?["","",`RICARICO ${markup}%`,"","","",+mkAmt.toFixed(2),""]:[],
+      ["","","TOTALE COMPLESSIVO","","","",+total.toFixed(2),""]);
+    const ws=XLSX.utils.aoa_to_sheet(rows.filter(Boolean));
+    ws["!cols"]=[{wch:5},{wch:22},{wch:52},{wch:8},{wch:14},{wch:10},{wch:14},{wch:16}];
+    XLSX.utils.book_append_sheet(wb,ws,"Computo");
+    const s2=[["RIEPILOGO PER CATEGORIA"],[`${projName} — ${new Date().toLocaleDateString("it-IT")}`],[],
+      ["CATEGORIA","N° VOCI","IMPORTO €"]];
+    Object.entries(grouped).forEach(([c,cr])=>s2.push([c,cr.length,+(cr.reduce((s,r)=>s+r.price*r.qty,0)).toFixed(2)]));
+    s2.push([],["IMPONIBILE","",+subtotal.toFixed(2)],
+      markup>0?[`RICARICO ${markup}%`,"",+mkAmt.toFixed(2)]:[],
+      ["TOTALE COMPLESSIVO","",+total.toFixed(2)]);
+    const ws2=XLSX.utils.aoa_to_sheet(s2.filter(Boolean));ws2["!cols"]=[{wch:30},{wch:10},{wch:16}];
+    XLSX.utils.book_append_sheet(wb,ws2,"Riepilogo");
+    XLSX.writeFile(wb,`${(projName||"computo").replace(/\s+/g,"_")}_prezzato.xlsx`);
+  };
+
+  const exportPDF=()=>{
+    let n=1;
+    const body=Object.entries(grouped).map(([cat,cr])=>`
+      <tr><td colspan="7" style="padding:7px 10px;background:#1e3a5f;color:white;font-weight:700;font-size:11px;letter-spacing:0.03em">${cat.toUpperCase()}</td></tr>
+      ${cr.map(r=>`<tr>
+        <td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:9px;color:#666;text-align:center">${n++}</td>
+        <td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:10px">${r.desc}</td>
+        <td style="text-align:center;padding:5px 4px;border-bottom:1px solid #f0f0f0;font-size:10px">${r.unit}</td>
+        <td style="text-align:right;padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:10px">${fmt(r.price)}</td>
+        <td style="text-align:center;border-bottom:1px solid #f0f0f0;font-size:10px">${r.qty}</td>
+        <td style="text-align:right;padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:11px;font-weight:600">${fmt(r.price*r.qty)}</td>
+        <td style="text-align:center;font-size:9px;padding:5px 4px;border-bottom:1px solid #f0f0f0;color:${getFClr(r.fonte)};font-weight:700">${r.fonte||""}</td>
+      </tr>`).join("")}
+      <tr><td colspan="5" style="padding:5px 8px;font-size:10px;font-weight:600;text-align:right;background:#f8fafc">Subtotale ${cat}:</td>
+          <td style="text-align:right;padding:5px 8px;font-size:11px;font-weight:700;background:#f8fafc">${fmt(cr.reduce((s,r)=>s+r.price*r.qty,0))}</td><td style="background:#f8fafc"/></tr>
+      <tr><td colspan="7" style="padding:4px"/></tr>
+    `).join("");
+    const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>CME — ${projName}</title>
+    <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;padding:20px;font-size:11px;color:#1a1a1a}
+    .hdr{border-bottom:2px solid #1e3a5f;padding-bottom:10px;margin-bottom:16px}
+    h1{font-size:15px;font-weight:700;color:#1e3a5f}
+    .meta{font-size:9px;color:#666;margin-top:4px}
+    table{width:100%;border-collapse:collapse;margin-bottom:16px}
+    thead tr{background:#1e3a5f;color:white}th{padding:6px 8px;font-size:9px;text-align:left;font-weight:700}
+    .tot{text-align:right;margin-top:10px;border-top:2px solid #1e3a5f;padding-top:8px}
+    .tl{font-size:11px;padding:2px 0}.tg{font-size:14px;font-weight:700;color:#1e3a5f;margin-top:4px}
+    .note{margin-top:16px;font-size:9px;color:#888;border-top:1px solid #ddd;padding-top:8px}
+    @media print{@page{margin:15mm}body{padding:0}}</style></head><body>
+    <div class="hdr">
+      <h1>COMPUTO METRICO ESTIMATIVO</h1>
+      <div class="meta">
+        <b>${projName}</b> &nbsp;·&nbsp; Data: ${new Date().toLocaleDateString("it-IT")} &nbsp;·&nbsp; AGArch Studio &nbsp;·&nbsp; Elaborato con Edilin Pro
+      </div>
+    </div>
+    <table><thead><tr>
+      <th style="width:4%;text-align:center">N°</th>
+      <th style="width:38%">Descrizione Lavorazione</th>
+      <th style="width:6%;text-align:center">U.M.</th>
+      <th style="width:11%;text-align:right">P. Unitario</th>
+      <th style="width:7%;text-align:center">Qtà</th>
+      <th style="width:12%;text-align:right">Totale</th>
+      <th style="width:10%;text-align:center">Fonte</th>
+    </tr></thead><tbody>${body}</tbody></table>
+    <div class="tot">
+      <div class="tl">Imponibile: <b>${fmt(subtotal)}</b></div>
+      ${markup>0?`<div class="tl">Ricarico (${markup}%): +${fmt(mkAmt)}</div>`:""}
+      <div class="tg">TOTALE COMPLESSIVO: ${fmt(total)}</div>
+    </div>
+    <div class="note">
+      Prezzi elaborati con prezzario Edilin — AGArch Studio. Le fonti indicate (Edilin / Match parziale / Stima AI) indicano il metodo di determinazione del prezzo unitario. I prezzi sono indicativi e soggetti a verifica tecnica.
+    </div>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
+    const w=window.open("","_blank");w.document.write(html);w.document.close();
+  };
+
+  // ── Stili condivisi ──
+  const B=(bg,c,ex={})=>({padding:"8px 16px",background:bg,color:c,border:"none",borderRadius:"8px",cursor:"pointer",fontWeight:"700",fontSize:"13px",display:"inline-flex",alignItems:"center",gap:"5px",...ex});
+
+  // ── Pannello Fonti ──
+  const SrcPanel=()=>(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:200,display:"flex",justifyContent:"flex-end"}} onClick={()=>setShowSrcs(false)}>
+      <div className="src-panel" style={{width:"340px",background:"#0f1929",height:"100%",overflowY:"auto",padding:"20px",display:"flex",flexDirection:"column",gap:"16px",animation:"fadeIn 0.2s"}} onClick={e=>e.stopPropagation()}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <b style={{fontSize:"15px"}}>⚙ Fonti Prezzario</b>
+          <button onClick={()=>setShowSrcs(false)} style={{background:"none",border:"none",color:"rgba(255,255,255,0.4)",fontSize:"24px",cursor:"pointer",lineHeight:1}}>×</button>
+        </div>
+        <div style={{background:"rgba(255,255,255,0.04)",borderRadius:"10px",padding:"14px",border:"1px solid rgba(255,255,255,0.07)"}}>
+          <div style={{fontSize:"10px",color:"#94a3b8",fontWeight:"700",marginBottom:"10px",textTransform:"uppercase",letterSpacing:"0.08em"}}>Prezzari Attivi</div>
+          <div style={{display:"flex",flexDirection:"column",gap:"6px",marginBottom:"10px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",padding:"7px 10px",background:"rgba(16,185,129,0.12)",borderRadius:"7px",fontSize:"12px"}}>
+              <span>✓ <b>Edilin</b> <span style={{color:"rgba(255,255,255,0.4)"}}>(integrato)</span></span>
+              <span style={{color:"#34d399",fontSize:"11px"}}>{DB.length} voci</span>
+            </div>
+            {extraSrcs.map((s,i)=>(
+              <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 10px",background:"rgba(59,130,246,0.12)",borderRadius:"7px",fontSize:"12px"}}>
+                <span>✓ <b>{s.name}</b></span>
+                <div style={{display:"flex",gap:"6px",alignItems:"center"}}>
+                  <span style={{color:"#60a5fa",fontSize:"11px"}}>{s.items.length} voci</span>
+                  <button onClick={()=>setExtraSrcs(p=>p.filter((_,j)=>j!==i))} style={{background:"rgba(239,68,68,0.2)",border:"none",color:"#fca5a5",borderRadius:"4px",padding:"2px 8px",cursor:"pointer",fontSize:"11px"}}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <input ref={prezRef} type="file" accept=".pdf,.xlsx,.xls,.csv" style={{display:"none"}} onChange={handlePrez}/>
+          <button onClick={()=>prezRef.current.click()} disabled={srcBusy} style={B("rgba(255,255,255,0.07)","white",{width:"100%",fontSize:"12px",justifyContent:"center"})}>
+            {srcBusy?"⏳ Elaborazione...":"＋ Carica Prezzario (PDF / Excel)"}
+          </button>
+        </div>
+        <div style={{background:"rgba(255,255,255,0.04)",borderRadius:"10px",padding:"14px",border:"1px solid rgba(255,255,255,0.07)"}}>
+          <div style={{fontSize:"10px",color:"#94a3b8",fontWeight:"700",marginBottom:"10px",textTransform:"uppercase",letterSpacing:"0.08em"}}>Computi di Riferimento</div>
+          {refs.length===0&&<div style={{fontSize:"11px",color:"rgba(255,255,255,0.3)",marginBottom:"10px",lineHeight:"1.5"}}>Carica computi già prezzati per migliorare la precisione. I prezzi reali hanno priorità sulle stime AI.</div>}
+          <div style={{display:"flex",flexDirection:"column",gap:"6px",marginBottom:"10px"}}>
+            {refs.map((r,i)=>(
+              <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 10px",background:"rgba(168,85,247,0.12)",borderRadius:"7px",fontSize:"12px"}}>
+                <span>📂 <b>{r.name}</b></span>
+                <div style={{display:"flex",gap:"6px",alignItems:"center"}}>
+                  <span style={{color:"#c084fc",fontSize:"11px"}}>{r.rows.length} voci</span>
+                  <button onClick={()=>setRefs(p=>p.filter((_,j)=>j!==i))} style={{background:"rgba(239,68,68,0.2)",border:"none",color:"#fca5a5",borderRadius:"4px",padding:"2px 8px",cursor:"pointer",fontSize:"11px"}}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <input ref={refFileRef} type="file" accept=".pdf,.xlsx,.xls" style={{display:"none"}} onChange={handleRef}/>
+          <button onClick={()=>refFileRef.current.click()} disabled={srcBusy} style={B("rgba(255,255,255,0.07)","white",{width:"100%",fontSize:"12px",justifyContent:"center"})}>
+            {srcBusy?"⏳ Elaborazione...":"＋ Carica Computo di Riferimento"}
+          </button>
+          <p style={{fontSize:"10px",color:"rgba(255,255,255,0.25)",marginTop:"8px",lineHeight:"1.5"}}>Fonti e riferimenti vengono salvati nel browser e riutilizzati in automatico per tutti i prezzaggi successivi.</p>
+        </div>
+        <button onClick={doLogout} style={B("rgba(239,68,68,0.12)","#fca5a5",{marginTop:"auto",width:"100%",justifyContent:"center",fontSize:"12px"})}>🔒 Esci dalla modalità admin</button>
+      </div>
+    </div>
+  );
+
+  // ── Modal Login ──
+  const LoginModal=()=>(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.85)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"}} onClick={()=>{setShowLogin(false);setLoginPwd("");setLoginErr("");}}>
+      <div className="login-box" style={{background:"#0f1929",borderRadius:"16px",padding:"28px",width:"300px",border:"1px solid rgba(255,255,255,0.1)",animation:"fadeIn 0.2s"}} onClick={e=>e.stopPropagation()}>
+        <div style={{fontSize:"28px",textAlign:"center",marginBottom:"6px"}}>🔐</div>
+        <div style={{fontWeight:"800",fontSize:"16px",textAlign:"center",marginBottom:"4px"}}>Accesso Admin</div>
+        <div style={{fontSize:"11px",color:"rgba(255,255,255,0.35)",textAlign:"center",marginBottom:"20px"}}>AGArch Studio</div>
+        <input type="password" placeholder="Password" value={loginPwd}
+          onChange={e=>setLoginPwd(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doLogin()}
+          autoFocus
+          style={{width:"100%",padding:"11px 12px",border:"1px solid rgba(255,255,255,0.15)",background:"rgba(255,255,255,0.06)",color:"white",borderRadius:"8px",fontSize:"15px",marginBottom:"8px",outline:"none"}}/>
+        {loginErr&&<div style={{fontSize:"12px",color:"#f87171",marginBottom:"8px",textAlign:"center"}}>{loginErr}</div>}
+        <button onClick={doLogin} style={B("#3b82f6","white",{width:"100%",justifyContent:"center",padding:"11px"})}>Accedi</button>
+      </div>
+    </div>
+  );
+
+  // ══════════════════════════════════════════════
+  // LANDING
+  // ══════════════════════════════════════════════
+  if(screen==="landing") return(
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+      {showLogin&&<LoginModal/>}
+      {isAdmin&&showSrcs&&<SrcPanel/>}
+
+      {/* Header */}
+      <div className="hdr" style={{padding:"12px 20px",display:"flex",justifyContent:"space-between",alignItems:"center",borderBottom:"1px solid rgba(255,255,255,0.06)"}}>
+        <div>
+          <div className="hdr-logo" style={{fontWeight:"900",fontSize:"16px",letterSpacing:"-0.5px"}}>{CFG.nome}</div>
+          <div className="hdr-sub" style={{fontSize:"10px",color:"rgba(255,255,255,0.3)"}}>{CFG.sub}</div>
+        </div>
+        {isAdmin
+          ?<button onClick={()=>setShowSrcs(true)} style={B("rgba(16,185,129,0.15)","#34d399",{fontSize:"12px"})}>⚙ Admin</button>
+          :<button onClick={()=>setShowLogin(true)} style={{background:"none",border:"none",color:"rgba(255,255,255,0.15)",cursor:"pointer",fontSize:"24px",lineHeight:1,padding:"4px"}}>🔐</button>}
+      </div>
+
+      {/* Hero */}
+      <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+        <div style={{textAlign:"center",width:"100%",maxWidth:"520px"}}>
+          <div className="hero-badge" style={{fontSize:"10px",fontWeight:"700",letterSpacing:"3px",color:"rgba(255,255,255,0.3)",marginBottom:"14px",textTransform:"uppercase"}}>
+            Servizio Professionale di Prezzatura
+          </div>
+          <h1 className="hero-h1" style={{fontSize:"clamp(26px,6vw,44px)",fontWeight:"900",lineHeight:"1.1",letterSpacing:"-1.5px",marginBottom:"12px"}}>
+            Carica il computo.<br/><span style={{color:"#38bdf8"}}>Lo prezziamo in secondi.</span>
+          </h1>
+          <p className="hero-sub" style={{color:"rgba(255,255,255,0.4)",fontSize:"14px",lineHeight:"1.7",marginBottom:"32px"}}>
+            Carica il computo metrico in PDF o Excel — anche scansionato.<br/>
+            L'AI lo prezza con il prezzario Edilin e ti manda il file completo.
+          </p>
+
+          {/* CTA principale con drag & drop */}
+          <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls" style={{display:"none"}} onChange={handleFile}/>
+          <div
+            className={`drop-zone cta-box${dragOver?" dragging":""}`}
+            onClick={()=>fileRef.current.click()}
+            onDragOver={e=>{e.preventDefault();setDragOver(true);}}
+            onDragEnter={e=>{e.preventDefault();setDragOver(true);}}
+            onDragLeave={e=>{e.preventDefault();setDragOver(false);}}
+            onDrop={e=>{e.preventDefault();setDragOver(false);const f=e.dataTransfer.files[0];if(f)prezzaFile(f);}}
+            style={{cursor:"pointer",background:"linear-gradient(135deg,#1d4ed8,#0ea5e9)",borderRadius:"18px",
+              padding:"32px 24px",display:"flex",flexDirection:"column",alignItems:"center",gap:"10px",
+              boxShadow:"0 8px 32px rgba(14,165,233,0.35)",width:"100%",userSelect:"none"}}>
+            <div className="cta-icon" style={{fontSize:"44px",lineHeight:1}}>📋</div>
+            <div className="cta-title" style={{color:"white",fontSize:"22px",fontWeight:"900",letterSpacing:"-0.5px"}}>PREZZA COMPUTO</div>
+            <div className="cta-sub" style={{color:"rgba(255,255,255,0.7)",fontSize:"12px"}}>
+              {dragOver?"✦ Rilascia il file qui":"Tocca per scegliere · oppure trascina il file qui"}
+            </div>
+            <div style={{fontSize:"10px",color:"rgba(255,255,255,0.4)",marginTop:"2px"}}>PDF · Excel · Anche scansionato</div>
+          </div>
+
+          {/* Steps */}
+          <div className="hero-steps" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"10px",marginTop:"32px"}}>
+            {[["📤","Carica","PDF o Excel del computo — anche scansionato"],
+              ["🤖","Prezza","L'AI abbina ogni voce al prezzario Edilin"],
+              ["📥","Ricevi","Excel completo con prezzi e fonte per voce"]].map(([ic,t,d])=>(
+              <div key={t} className="step-card" style={{padding:"14px 10px",background:"rgba(255,255,255,0.03)",borderRadius:"10px",border:"1px solid rgba(255,255,255,0.07)"}}>
+                <div style={{fontSize:"22px",marginBottom:"5px"}}>{ic}</div>
+                <div style={{fontWeight:"700",fontSize:"12px",marginBottom:"3px"}}>{t}</div>
+                <div style={{fontSize:"10px",color:"rgba(255,255,255,0.35)",lineHeight:"1.4"}}>{d}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div style={{padding:"10px",textAlign:"center",fontSize:"10px",color:"rgba(255,255,255,0.12)",borderTop:"1px solid rgba(255,255,255,0.05)"}}>{CFG.sub}</div>
+    </div>
+  );
+
+  // ══════════════════════════════════════════════
+  // PROCESSING
+  // ══════════════════════════════════════════════
+  if(screen==="processing") return(
+    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"24px"}}>
+      {showLogin&&<LoginModal/>}
+      {isAdmin&&showSrcs&&<SrcPanel/>}
+      <div className="proc-inner" style={{textAlign:"center",maxWidth:"420px",width:"100%",padding:"16px"}}>
+        {!stepErr
+          ?<div style={{width:"48px",height:"48px",border:"4px solid rgba(255,255,255,0.1)",borderTop:"4px solid #38bdf8",borderRadius:"50%",margin:"0 auto 20px",animation:"spin 0.9s linear infinite"}}/>
+          :<div style={{fontSize:"40px",marginBottom:"14px"}}>❌</div>}
+        <div style={{fontWeight:"800",fontSize:"18px",marginBottom:"16px"}}>{stepErr?"Errore":"Analisi in corso..."}</div>
+        <div style={{display:"flex",flexDirection:"column",gap:"7px",textAlign:"left"}}>
+          {steps.map((s,i)=>(
+            <div key={i} style={{color:s.startsWith("❌")?"#f87171":s.startsWith("✅")||s.startsWith("💶")?"#4ade80":"rgba(255,255,255,0.7)",
+              fontSize:"13px",padding:"8px 12px",background:"rgba(255,255,255,0.04)",borderRadius:"7px",
+              borderLeft:`3px solid ${s.startsWith("✅")||s.startsWith("💶")?"#4ade80":s.startsWith("❌")?"#f87171":"#38bdf8"}`}}>{s}</div>
+          ))}
+        </div>
+        {stepErr&&<button onClick={()=>setScreen("landing")} style={B("#38bdf8","#0a0f1e",{width:"100%",justifyContent:"center",marginTop:"18px"})}>← Torna all'inizio</button>}
+      </div>
+    </div>
+  );
+
+  // ══════════════════════════════════════════════
+  // RESULT
+  // ══════════════════════════════════════════════
+  if(screen==="result") return(
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",background:"#f1f5f9",color:"#1e293b",fontSize:"13px"}}>
+      {showLogin&&<LoginModal/>}
+      {isAdmin&&showSrcs&&<SrcPanel/>}
+
+      {/* Toolbar */}
+      <div className="result-bar toolbar" style={{background:"#0a0f1e",padding:"9px 14px",display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap",flexShrink:0}}>
+        <button onClick={()=>setScreen("landing")} style={B("rgba(255,255,255,0.08)","white",{fontSize:"12px",padding:"5px 12px"})}>← Home</button>
+        <input value={projName} onChange={e=>setProjName(e.target.value)}
+          style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"white",padding:"5px 10px",borderRadius:"6px",fontSize:"13px",minWidth:"130px",flex:1,maxWidth:"260px"}}/>
+        <div className="result-bar-right" style={{marginLeft:"auto",display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap"}}>
+          {isAdmin&&<>
+            <div style={{display:"flex",alignItems:"center",gap:"5px",background:"rgba(255,255,255,0.06)",borderRadius:"7px",padding:"4px 10px"}}>
+              <span className="lbl" style={{color:"rgba(255,255,255,0.45)",fontSize:"12px"}}>Ricarico %</span>
+              <input type="number" min="0" max="200" value={markup} onChange={e=>setMarkup(parseFloat(e.target.value)||0)}
+                style={{width:"50px",padding:"3px 6px",border:"1px solid rgba(255,255,255,0.15)",borderRadius:"5px",fontSize:"12px",background:"rgba(255,255,255,0.08)",color:"white",textAlign:"right"}}/>
+            </div>
+            <button onClick={exportXLSX} style={B("#10b981","white",{fontSize:"12px"})}>⬇ Excel</button>
+            <button onClick={exportPDF}  style={B("#3b82f6","white",{fontSize:"12px"})}>🖨 PDF</button>
+            <button onClick={()=>setShowSrcs(true)} style={B("rgba(255,255,255,0.08)","rgba(255,255,255,0.7)",{fontSize:"12px"})}>⚙</button>
+          </>}
+          {!isAdmin&&<button onClick={()=>setShowLogin(true)} style={{background:"none",border:"none",color:"rgba(255,255,255,0.15)",cursor:"pointer",fontSize:"22px",lineHeight:1,padding:"4px"}}>🔐</button>}
+        </div>
+      </div>
+
+      {/* Tabella con scroll orizzontale su mobile */}
+      <div className="tbl-scroll" style={{flex:1,overflowY:"auto"}}>
+        <div className="tbl-inner">
+          {/* Header colonne */}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 48px 80px 52px 85px 100px"+(isAdmin?" 26px":""),
+            padding:"6px 12px",background:"#1e293b",color:"#94a3b8",fontSize:"10px",fontWeight:"700",gap:"4px",
+            position:"sticky",top:0,zIndex:10}}>
+            <div>DESCRIZIONE</div><div>U.M.</div><div style={{textAlign:"right"}}>P.UNIT.</div>
+            <div style={{textAlign:"center"}}>QTÀ</div><div style={{textAlign:"right"}}>TOTALE</div>
+            <div style={{textAlign:"center"}}>FONTE</div>{isAdmin&&<div/>}
+          </div>
+
+          {Object.entries(grouped).map(([cat,rows])=>{
+            const ct=rows.reduce((s,r)=>s+r.price*r.qty,0);
+            return(<div key={cat}>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 48px 80px 52px 85px 100px"+(isAdmin?" 26px":""),
+                padding:"6px 12px",background:"#dbeafe",gap:"4px",alignItems:"center"}}>
+                <div style={{fontWeight:"700",color:"#1e40af",fontSize:"12px",gridColumn:"1/5"}}>{cat}</div>
+                <div style={{textAlign:"right",fontWeight:"700",color:"#1e40af",fontSize:"12px"}}>{fmt(ct)}</div>
+                <div/>{isAdmin&&<div/>}
+              </div>
+              {rows.map(r=>(
+                <div key={r._i} style={{display:"grid",gridTemplateColumns:"1fr 48px 80px 52px 85px 100px"+(isAdmin?" 26px":""),
+                  padding:"6px 12px",borderBottom:"1px solid #f1f5f9",alignItems:"center",gap:"4px",background:"white"}}>
+                  <div style={{fontSize:"11px",lineHeight:"1.35",color:"#1e293b"}}>
+                    {r.desc}
+                    {r.ref&&<div style={{fontSize:"9px",color:"#94a3b8",marginTop:"1px"}}>↳ {r.ref}</div>}
+                  </div>
+                  <div style={{fontSize:"10px",color:"#94a3b8",textAlign:"center"}}>{r.unit}</div>
+                  <div style={{textAlign:"right"}}>
+                    {isAdmin&&editCell===`p${r._i}`
+                      ?<input autoFocus type="number" defaultValue={r.price}
+                          onBlur={e=>{updR(r._i,"price",e.target.value);setEditCell(null);}}
+                          onKeyDown={e=>e.key==="Enter"&&e.target.blur()}
+                          style={{width:"100%",padding:"2px 4px",border:"1px solid #3b82f6",borderRadius:"4px",textAlign:"right",fontSize:"12px",boxSizing:"border-box"}}/>
+                      :<span onClick={()=>isAdmin&&setEditCell(`p${r._i}`)}
+                          style={{cursor:isAdmin?"text":"default",fontSize:"12px",fontWeight:"600",color:"#0f172a",
+                            textDecoration:isAdmin?"underline dotted #cbd5e1":"none"}}>{fmt(r.price)}</span>}
+                  </div>
+                  <div style={{textAlign:"center"}}>
+                    {isAdmin&&editCell===`q${r._i}`
+                      ?<input autoFocus type="number" defaultValue={r.qty}
+                          onBlur={e=>{updR(r._i,"qty",e.target.value);setEditCell(null);}}
+                          onKeyDown={e=>e.key==="Enter"&&e.target.blur()}
+                          style={{width:"100%",padding:"2px 4px",border:"1px solid #3b82f6",borderRadius:"4px",textAlign:"right",fontSize:"12px",boxSizing:"border-box"}}/>
+                      :<span onClick={()=>isAdmin&&setEditCell(`q${r._i}`)}
+                          style={{cursor:isAdmin?"text":"default",fontSize:"12px",
+                            textDecoration:isAdmin?"underline dotted #cbd5e1":"none"}}>{r.qty}</span>}
+                  </div>
+                  <div style={{textAlign:"right",fontSize:"12px",fontWeight:"700",color:"#0f172a"}}>{fmt(r.price*r.qty)}</div>
+                  <div style={{textAlign:"center"}}>
+                    <span style={{padding:"2px 6px",borderRadius:"10px",fontSize:"9px",fontWeight:"700",
+                      background:getFClr(r.fonte)+"18",color:getFClr(r.fonte),whiteSpace:"nowrap"}}>{r.fonte||"—"}</span>
+                  </div>
+                  {isAdmin&&<div style={{textAlign:"center"}}>
+                    <button onClick={()=>delR(r._i)} style={{background:"none",border:"none",color:"#cbd5e1",cursor:"pointer",fontSize:"14px",padding:0}}>×</button>
+                  </div>}
+                </div>
+              ))}
+            </div>);
+          })}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div style={{background:"white",borderTop:"2px solid #0a0f1e",padding:"12px 14px",flexShrink:0}}>
+        <div className="result-footer" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"10px"}}>
+          {!isAdmin&&(
+            <div className="footer-ctas" style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
+              <a href={CFG.whatsapp} target="_blank" rel="noreferrer"
+                style={{...B("#25d366","white"),textDecoration:"none"}}>💬 WhatsApp</a>
+              <a href={`mailto:${CFG.email}?subject=Computo prezzato: ${projName}&body=Buongiorno, ho usato Edilin Pro per il computo "${projName}" (totale stimato ${fmt(total)}). Vorrei ricevere il file Excel. Grazie.`}
+                style={{...B("rgba(15,23,42,0.08)","#0f172a"),textDecoration:"none"}}>✉ Email</a>
+            </div>
+          )}
+          <div className="total-block" style={{textAlign:"right",marginLeft:"auto"}}>
+            <div style={{fontSize:"11px",color:"#64748b"}}>Imponibile: <b>{fmt(subtotal)}</b></div>
+            {markup>0&&<div style={{fontSize:"11px",color:"#e11d48"}}>+{markup}% = +{fmt(mkAmt)}</div>}
+            <div style={{fontSize:"20px",fontWeight:"900",color:"#0a0f1e",letterSpacing:"-0.5px"}}>TOTALE {fmt(total)}</div>
+          </div>
+        </div>
+        {!isAdmin&&(
+          <div style={{marginTop:"10px",padding:"10px 14px",background:"#eff6ff",borderRadius:"8px",border:"1px solid #bfdbfe",fontSize:"12px",color:"#1e40af",lineHeight:"1.5"}}>
+            📩 Scrivici su WhatsApp o Email indicando il computo <b>{projName}</b> (totale stimato: <b>{fmt(total)}</b>). Ti inviamo il file Excel completo prezzato.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+  return null;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
